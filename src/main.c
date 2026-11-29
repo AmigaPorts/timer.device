@@ -30,6 +30,7 @@ struct PcTimerBase {
     struct Device device;
     struct Node init_node;
     struct Library* interrupt_library;
+    APTR previous_cold_reboot;
     struct Hpet hpet;
     struct Unit units[5];
     struct Interrupt timer, frame;
@@ -38,6 +39,7 @@ struct PcTimerBase {
     ULONG period, frequency, fraction, irq, comparator;
     UBYTE returned_time;
     UBYTE frame_enabled;
+    UBYTE resetting;
 };
 
 static APTR deviceInit(ULONG seglist asm("a0"), struct ExecBase* exec_base asm("a6"));
@@ -177,6 +179,10 @@ static void expire(struct PcTimerBase* base, unsigned unit, uint64_t now)
 
 static void schedule(struct PcTimerBase* base, uint64_t now)
 {
+    if (base->resetting) {
+        return;
+    }
+
     // HPET timekeeping is available before graphics selects a display cadence.
     // Opening the clock or submitting work after that selection starts frames;
     // no invented rate or periodic polling interrupt is needed before it.
@@ -516,6 +522,26 @@ static const APTR function_table[] = {(APTR)deviceOpen, (APTR)deviceClose, (APTR
     (APTR)beginIO, (APTR)abortRequest, (APTR)timerAddTime, (APTR)timerSubTime, (APTR)timerCmpTime,
     (APTR)timerReadEClock, (APTR)timerGetSysTime, (APTR)-1};
 
+static void coldReboot(struct ExecBase* exec_base asm("a6"))
+{
+    struct Node* initialized = OpenResource(init_name);
+    struct PcTimerBase* base = (void*)((UBYTE*)initialized - offsetof(struct PcTimerBase, init_node));
+    struct Library* InterruptBase = base->interrupt_library;
+
+    Disable();
+    base->resetting = TRUE;
+    stopHpetComparator(&base->hpet, base->comparator);
+    DisableInt(base->irq);
+    CollectInterrupts();
+    ClearIntPending(base->irq);
+    RemIntServerEx(base->irq, &base->timer);
+    Enable();
+
+    register struct ExecBase* sys asm("a6") = exec_base;
+    register APTR previous asm("a0") = base->previous_cold_reboot;
+    __asm__ volatile("jsr (a0)" : "+r"(sys), "+r"(previous) : : "d0", "d1", "a1", "cc", "memory");
+}
+
 static APTR deviceInit(ULONG seglist asm("a0"), struct ExecBase* exec_base asm("a6"))
 {
     (void)seglist;
@@ -611,6 +637,9 @@ static APTR deviceInit(ULONG seglist asm("a0"), struct ExecBase* exec_base asm("
     base->init_node.ln_Type = NT_RESOURCE;
     base->init_node.ln_Name = (char*)init_name;
     AddResource(&base->init_node);
+    // ColdReboot has no device-base argument. The lifetime of the initialization
+    // resource is the same as that of this non-expunging timer.device.
+    base->previous_cold_reboot = SetFunction(&exec_base->LibNode, -726, (APTR)coldReboot);
 
     schedule(base, base->last_count);
     Enable();
