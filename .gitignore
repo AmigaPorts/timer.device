@@ -1,0 +1,5 @@
+external/
+cmake-*/
+build/
+install/
+LOCAL_AGENT_README.md
