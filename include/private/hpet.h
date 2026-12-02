@@ -19,6 +19,8 @@ int32_t openHpet(volatile void* address, uint32_t size, struct Hpet* hpet);
 // Requires a successfully opened context. Read high/low/high to handle rollover
 // without stopping the counter or relying on an atomic 64-bit chipset access.
 uint64_t readHpetCount(const struct Hpet* hpet);
+// high must come from an earlier read of the same running counter.
+uint64_t readHpetCountFromHigh(const struct Hpet* hpet, uint32_t high);
 uint32_t hpetComparatorRoutes(const struct Hpet* hpet, unsigned timer);
 
 // These operations require exclusive ownership of this comparator and its

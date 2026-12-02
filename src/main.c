@@ -372,7 +372,7 @@ ULONG pcTimerReadEClock(struct EClockVal* dest asm("a0"), struct PcTimerBase* ba
 {
     Disable();
 
-    uint64_t now = readHpetCount(&base->hpet);
+    uint64_t now = readHpetCountFromHigh(&base->hpet, base->last_count >> 32);
     dest->ev_hi = now >> 32;
     dest->ev_lo = now;
     Enable();

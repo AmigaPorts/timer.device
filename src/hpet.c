@@ -66,14 +66,21 @@ int32_t openHpet(volatile void* address, uint32_t size, struct Hpet* hpet)
 
 uint64_t readHpetCount(const struct Hpet* hpet)
 {
-    uint32_t high, low, next_high;
+    return readHpetCountFromHigh(hpet, readRegister(hpet, HPET_COUNTER + 4));
+}
 
-    do {
-        high = readRegister(hpet, HPET_COUNTER + 4);
-        low = readRegister(hpet, HPET_COUNTER);
-        next_high = readRegister(hpet, HPET_COUNTER + 4);
-    } while (high != next_high);
-    return ((uint64_t)high << 32) | low;
+uint64_t readHpetCountFromHigh(const struct Hpet* hpet, uint32_t high)
+{
+    for (;;) {
+        uint32_t low = readRegister(hpet, HPET_COUNTER);
+        uint32_t next_high = readRegister(hpet, HPET_COUNTER + 4);
+
+        if (high == next_high) {
+            return ((uint64_t)high << 32) | low;
+        }
+
+        high = next_high;
+    }
 }
 
 uint32_t hpetComparatorRoutes(const struct Hpet* hpet, unsigned timer)
