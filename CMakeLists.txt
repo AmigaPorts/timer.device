@@ -18,6 +18,26 @@ if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
     set(CMAKE_INSTALL_PREFIX "${CMAKE_SOURCE_DIR}/install" CACHE PATH "Install path" FORCE)
 endif()
 
+if(AMIGAOS4)
+    add_library(timer_hardware STATIC
+        src/hpet.c
+        src/devicetree_address.c
+        src/os4/clock.c
+        src/os4/alarm.c
+        src/os4/device.c
+        src/os4/interface.c
+        src/os4/io.c
+        src/os4/schedule.c
+        src/os4/wake.c
+    )
+    target_include_directories(timer_hardware PRIVATE include/private)
+    target_link_libraries(timer_hardware PRIVATE devicetree interrupt gcc)
+    target_compile_options(timer_hardware PRIVATE -O2 -ffreestanding -fno-common -fno-pic -msdata=none
+        -fno-unwind-tables -fno-asynchronous-unwind-tables -Wall -Wextra -Werror)
+    add_subdirectory(src/os4)
+    return()
+endif()
+
 add_library(timer_hardware STATIC
     src/hpet.c
     src/hpet_interrupt.c

@@ -40,3 +40,9 @@ int32_t stopHpetComparator(const struct Hpet* hpet, unsigned timer);
 // interrupt.library. Stop/replacement cannot recall an already accepted IRQ;
 // the timer callback must recheck its current request queue.
 int32_t armHpetComparator(const struct Hpet* hpet, unsigned timer, uint64_t deadline);
+
+#ifdef __amigaos4__
+// OS4 modules can release their comparator independently of the clock.
+uint32_t idleHpetRoutes(const struct Hpet* hpet, unsigned timer, uint32_t* config);
+int32_t releaseHpetComparator(struct Hpet* hpet, unsigned timer, uint32_t config);
+#endif

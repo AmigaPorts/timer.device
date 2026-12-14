@@ -4,12 +4,7 @@
 #include <exec/libraries.h>
 #define __NOLIBBASE__
 #include <proto/interrupt.h>
-#include <proto/devicetree.h>
-
-static ULONG readCell(const UBYTE* value)
-{
-    return ((ULONG)value[0] << 24) | ((ULONG)value[1] << 16) | ((ULONG)value[2] << 8) | value[3];
-}
+#include "hpet_routes.h"
 
 LONG acquireHpetInterrupt(APTR DeviceTreeBase, struct Library* InterruptBase, struct Hpet* hpet,
     struct Interrupt* server, ULONG* comparator, ULONG* irq)
@@ -23,32 +18,8 @@ LONG acquireHpetInterrupt(APTR DeviceTreeBase, struct Library* InterruptBase, st
         return GIC400_ERR_INVALID_ARGUMENT;
     }
 
-    APTR platform = DT_OpenKey((CONST_STRPTR) "/emu68");
-
-    if (!platform) {
-        return GIC400_ERR_NOT_READY;
-    }
-
-    APTR property = DT_FindProperty(platform, (CONST_STRPTR) "isa-interrupts");
-    const UBYTE* isa = property ? DT_GetPropValue(property) : NULL;
-    ULONG excluded = 0;
-    BOOL valid = isa && DT_GetPropLen(property) == 16 * 12;
-
-    for (unsigned i = 0; valid && i < 16; ++i) {
-        ULONG gsi = readCell(isa + i * 12 + 4);
-
-        if (readCell(isa + i * 12) != i || readCell(isa + i * 12 + 8) > 3) {
-            valid = FALSE;
-        }
-
-        if (gsi < 32) {
-            excluded |= 1UL << gsi;
-        }
-    }
-
-    DT_CloseKey(platform);
-
-    if (!valid) {
+    ULONG excluded;
+    if (!excludedHpetRoutes(DeviceTreeBase, &excluded)) {
         return GIC400_ERR_NOT_READY;
     }
 

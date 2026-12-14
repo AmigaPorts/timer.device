@@ -45,7 +45,7 @@ int32_t openHpet(volatile void* address, uint32_t size, struct Hpet* hpet)
 {
     uintptr_t base = (uintptr_t)address;
 
-    if (!hpet || !base || (base & 1023) || size < 0x100 || size - 1 > UINTPTR_MAX - base) {
+    if (!hpet || !base || (base & 1023) || size < 0x100 || size - 1 > (uintptr_t)-1 - base) {
         return HPET_INVALID_ARGUMENT;
     }
 
@@ -170,3 +170,36 @@ int32_t armHpetComparator(const struct Hpet* hpet, unsigned timer, uint64_t dead
 
     return 0;
 }
+
+#ifdef __amigaos4__
+uint32_t idleHpetRoutes(const struct Hpet* hpet, unsigned timer, uint32_t* config)
+{
+    uint32_t routes = hpetComparatorRoutes(hpet, timer);
+    if (!routes || (hpet->configured & (1u << timer)) || (readRegister(hpet, HPET_CONFIG) & 3) != 1) {
+        return 0;
+    }
+
+    uint32_t value = readRegister(hpet, HPET_TIMER(timer));
+    if ((value & 4) || (readRegister(hpet, HPET_STATUS) & (1u << timer))) {
+        return 0;
+    }
+
+    *config = value;
+    return routes;
+}
+
+int32_t releaseHpetComparator(struct Hpet* hpet, unsigned timer, uint32_t config)
+{
+    if ((config & 4) || stopHpetComparator(hpet, timer)) {
+        return HPET_NOT_READY;
+    }
+
+    writeRegister(hpet, HPET_TIMER(timer), config);
+    if ((readRegister(hpet, HPET_TIMER(timer)) ^ config) & 0x7f4e) {
+        return HPET_NOT_READY;
+    }
+
+    hpet->configured &= ~(1u << timer);
+    return 0;
+}
+#endif
