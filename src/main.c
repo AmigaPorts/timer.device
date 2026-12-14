@@ -40,6 +40,7 @@ struct PcTimerBase {
     UBYTE returned_time;
     UBYTE frame_enabled;
     UBYTE resetting;
+    UBYTE stopped;
 };
 
 static APTR deviceInit(ULONG seglist asm("a0"), struct ExecBase* exec_base asm("a6"));
@@ -179,7 +180,7 @@ static void expire(struct PcTimerBase* base, unsigned unit, uint64_t now)
 
 static void schedule(struct PcTimerBase* base, uint64_t now)
 {
-    if (base->resetting) {
+    if (base->resetting || base->stopped) {
         return;
     }
 
@@ -234,6 +235,40 @@ static void schedule(struct PcTimerBase* base, uint64_t now)
     }
 }
 
+// All timer units share one comparator. Keep the free-running clock and
+// absolute deadlines intact so overdue requests fire on restart.
+static BYTE setStopped(struct PcTimerBase* base, BOOL stopped, uint64_t now)
+{
+    struct Library* InterruptBase = base->interrupt_library;
+
+    if (base->resetting) {
+        return IOERR_ABORTED;
+    }
+
+    if (base->stopped == stopped) {
+        return 0;
+    }
+
+    if (stopped) {
+        if (stopHpetComparator(&base->hpet, base->comparator) ||
+            ClearIntPending(base->irq) || DisableInt(base->irq)) {
+            schedule(base, now);
+            return IOERR_ABORTED;
+        }
+
+        base->stopped = TRUE;
+    } else {
+        if (EnableInt(base->irq)) {
+            return IOERR_ABORTED;
+        }
+
+        base->stopped = FALSE;
+        schedule(base, now);
+    }
+
+    return 0;
+}
+
 static void timerCallback(ULONG irq asm("d0"), struct PcTimerBase* base asm("a1"), struct ExecBase* exec_base asm("a6"))
 {
     (void)exec_base;
@@ -248,6 +283,11 @@ static void timerCallback(ULONG irq asm("d0"), struct PcTimerBase* base asm("a1"
 
     if (stopHpetComparator(&base->hpet, base->comparator) || ClearIntPending(base->irq)) {
         __builtin_trap();
+    }
+
+    if (base->stopped || base->resetting) {
+        Enable();
+        return;
     }
 
     uint64_t now = updateTime(base);
@@ -435,7 +475,8 @@ done:
     return result;
 }
 
-static const UWORD supported_commands[] = {NSCMD_DEVICEQUERY, TR_ADDREQUEST, TR_GETSYSTIME, TR_SETSYSTIME, 0};
+static const UWORD supported_commands[] = {
+    NSCMD_DEVICEQUERY, TR_ADDREQUEST, TR_GETSYSTIME, TR_SETSYSTIME, CMD_STOP, CMD_START, 0};
 
 static void beginIO(struct timerequest* request asm("a1"), struct PcTimerBase* base asm("a6"))
 {
@@ -457,6 +498,8 @@ static void beginIO(struct timerequest* request asm("a1"), struct PcTimerBase* b
 
     if (unit == 5) {
         request->tr_node.io_Error = IOERR_OPENFAIL;
+    } else if (request->tr_node.io_Command == CMD_STOP || request->tr_node.io_Command == CMD_START) {
+        request->tr_node.io_Error = setStopped(base, request->tr_node.io_Command == CMD_STOP, now);
     } else if (request->tr_node.io_Command == TR_GETSYSTIME) {
         pcTimerGetSysTime(&request->tr_time, base);
     } else if (request->tr_node.io_Command == TR_SETSYSTIME) {
