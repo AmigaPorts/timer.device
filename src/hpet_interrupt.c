@@ -3,7 +3,7 @@
 #include "hpet.h"
 #include <exec/libraries.h>
 #define __NOLIBBASE__
-#include <proto/interrupt.h>
+#include <proto/apic.h>
 #include "hpet_routes.h"
 
 LONG acquireHpetInterrupt(APTR DeviceTreeBase, struct Library* InterruptBase, struct Hpet* hpet,

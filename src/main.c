@@ -12,7 +12,7 @@
 #define __NOLIBBASE__
 #define EXEC_BASE_NAME (*(struct ExecBase**)4UL)
 #include <proto/exec.h>
-#include <proto/interrupt.h>
+#include <proto/apic.h>
 #include <proto/devicetree.h>
 #include "devicetree_address.h"
 #include "hpet.h"
@@ -602,7 +602,7 @@ static APTR deviceInit(ULONG seglist asm("a0"), struct ExecBase* exec_base asm("
         goto done;
     }
 
-    struct Library* InterruptBase = OpenLibrary("interrupt.library", 1);
+    struct Library* InterruptBase = OpenLibrary("apic.intc", 1);
 
     if (!InterruptBase) {
         goto done;

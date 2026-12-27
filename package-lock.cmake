@@ -17,9 +17,9 @@ CPMDeclarePackage(devicetree.resource
   GITHUB_REPOSITORY AmigaPorts/devicetree.resource
   EXCLUDE_FROM_ALL YES
 )
-# Emu68 interrupt.library
-CPMDeclarePackage(interrupt.library
-  GIT_TAG 1fd55d40511ebc6ceea34322558a3e8b7814d20c
-  GITHUB_REPOSITORY AmigaPorts/interrupt.library
+# Emu68 apic.intc
+CPMDeclarePackage(apic.intc
+  GIT_TAG 08f4f47488b6cf89b56a8a2d2ba8dd1209b47039
+  GITHUB_REPOSITORY AmigaPorts/apic.intc
   EXCLUDE_FROM_ALL YES
 )

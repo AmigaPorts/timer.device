@@ -10,8 +10,8 @@ get_verstring(VERSTRING)
 if(NOT TARGET devicetree)
     CPMGetPackage(devicetree.resource)
 endif()
-if(NOT TARGET interrupt)
-    CPMGetPackage(interrupt.library)
+if(NOT TARGET apic)
+    CPMGetPackage(apic.intc)
 endif()
 
 if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
@@ -31,7 +31,7 @@ if(AMIGAOS4)
         src/os4/wake.c
     )
     target_include_directories(timer_hardware PRIVATE include/private)
-    target_link_libraries(timer_hardware PRIVATE devicetree interrupt gcc)
+    target_link_libraries(timer_hardware PRIVATE devicetree apic gcc)
     target_compile_options(timer_hardware PRIVATE -O2 -ffreestanding -fno-common -fno-pic -msdata=none
         -fno-unwind-tables -fno-asynchronous-unwind-tables -Wall -Wextra -Werror)
     add_subdirectory(src/os4)
@@ -44,7 +44,7 @@ add_library(timer_hardware STATIC
 )
 
 target_include_directories(timer_hardware PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include/private")
-target_link_libraries(timer_hardware PRIVATE devicetree interrupt)
+target_link_libraries(timer_hardware PRIVATE devicetree apic)
 target_compile_options(timer_hardware PRIVATE -O2 -m68040 -fomit-frame-pointer
     -ffreestanding -fno-builtin -fno-common -Wall -Wextra -Werror)
 
@@ -65,7 +65,7 @@ set_property(TARGET timer.device APPEND PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_S
 target_link_options(timer.device PRIVATE -nostdlib -nostartfiles -s
     "-Wl,-T${CMAKE_CURRENT_SOURCE_DIR}/ldscript.lds"
     "-Wl,-Map,${CMAKE_CURRENT_BINARY_DIR}/timer.device.map")
-target_link_libraries(timer.device PRIVATE timer_hardware devicetree interrupt)
+target_link_libraries(timer.device PRIVATE timer_hardware devicetree apic)
 
 check_rom(timer.device timer.device)
 bin_to_header(timer.device)

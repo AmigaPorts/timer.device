@@ -2,7 +2,7 @@
 
 AmigaOS 3.x timer device for Emu68 on PCs. It provides all five timer units using
 a 64-bit HPET discovered through `devicetree.resource`. Comparator interrupts use
-`interrupt.library` 1.9 or later. Emu68 loads the device from its extension ROM.
+`apic.intc`. Emu68 loads the device from its extension ROM.
 
 ## Building
 
