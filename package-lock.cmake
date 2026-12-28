@@ -19,7 +19,7 @@ CPMDeclarePackage(devicetree.resource
 )
 # Emu68 apic.intc
 CPMDeclarePackage(apic.intc
-  GIT_TAG 08f4f47488b6cf89b56a8a2d2ba8dd1209b47039
+  GIT_TAG dc1d2fab0706d79d5cc81ef07f37d6071778a5cf
   GITHUB_REPOSITORY AmigaPorts/apic.intc
   EXCLUDE_FROM_ALL YES
 )
