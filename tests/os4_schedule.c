@@ -348,7 +348,7 @@ static void boundaries(void)
 static void comparator(void)
 {
     // Register storage only. Real interrupt delivery belongs to interrupt.library.
-    static uint32_t registers[0x120 / 4] __attribute__((aligned(1024)));
+    uint32_t registers[0x120 / 4] __attribute__((aligned(1024))) = {0};
     struct Hpet hpet = {0};
     struct TimeRequest first = {0}, second = {0};
     registers[0] = __builtin_bswap32(0x2001);
@@ -479,7 +479,7 @@ static void alarmServer(void)
     };
     struct TimerAlarm alarm = {0};
     struct TimerClock clock = {.exec = &exec};
-    static uint32_t registers[0x140 / 4] __attribute__((aligned(1024)));
+    uint32_t registers[0x140 / 4] __attribute__((aligned(1024))) = {0};
     registers[0] = __builtin_bswap32(0x2101);
     registers[1] = __builtin_bswap32(10000000);
     registers[0x10 / 4] = __builtin_bswap32(1);
@@ -707,7 +707,7 @@ static void deviceManager(void)
     manager.Open(&invalid, UNIT_MICROHZ, 0);
     CHECK(invalid.io_Error == IOERR_OPENFAIL && !base.device.dd_Library.lib_OpenCnt);
 
-    static uint32_t registers[0x120 / 4] __attribute__((aligned(1024)));
+    uint32_t registers[0x120 / 4] __attribute__((aligned(1024))) = {0};
     registers[0] = __builtin_bswap32(0x2001);
     registers[1] = __builtin_bswap32(10000000);
     registers[4] = __builtin_bswap32(1);

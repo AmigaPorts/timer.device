@@ -9,7 +9,7 @@
 #define CHECK(condition) do { if (!(condition)) { abort(); } } while (0)
 
 enum { PAGE = 4096 };
-static uint32_t memory[2 * PAGE / 4] __attribute__((aligned(PAGE)));
+static uint32_t* memory;
 static ULONG reg[3];
 static char compatible[] = "intel,ce4100-hpet";
 static struct ExecBase sys;
@@ -102,7 +102,7 @@ static void cpuInfo(struct ExecIFace* self, const struct TagItem* tags)
 static unsigned bit(APTR ptr)
 {
     ULONG offset = (ULONG)ptr - (ULONG)memory;
-    CHECK(offset < sizeof(memory) && !(offset % PAGE));
+    CHECK(offset < 2 * PAGE && !(offset % PAGE));
     return 1U << (offset / PAGE);
 }
 
@@ -148,6 +148,10 @@ static APTR physical(struct MMUIFace* self, APTR ptr)
 
 int main(void)
 {
+    // AmigaOS 4 can relocate static data to an address between page boundaries.
+    static uint32_t storage[3 * PAGE / sizeof(uint32_t)];
+    memory = (uint32_t*)(((uintptr_t)storage + PAGE - 1) & ~(uintptr_t)(PAGE - 1));
+
     static struct ExecIFace exec = {
         .OpenResource = openResource, .GetInterface = obtain, .DropInterface = drop,
         .GetCPUInfo = cpuInfo, .SuperState = supervisor
