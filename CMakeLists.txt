@@ -10,7 +10,7 @@ get_verstring(VERSTRING)
 if(NOT TARGET devicetree)
     CPMGetPackage(devicetree.resource)
 endif()
-if(NOT TARGET apic)
+if(AMIGAOS4 AND NOT TARGET apic)
     CPMGetPackage(apic.intc)
 endif()
 
@@ -38,13 +38,19 @@ if(AMIGAOS4)
     return()
 endif()
 
+if(NOT TARGET interrupt)
+    set(INTERRUPT_SDK_ONLY ON)
+    CPMGetPackage(interrupt.library)
+    unset(INTERRUPT_SDK_ONLY)
+endif()
+
 add_library(timer_hardware STATIC
     src/hpet.c
     src/hpet_interrupt.c
 )
 
 target_include_directories(timer_hardware PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include/private")
-target_link_libraries(timer_hardware PRIVATE devicetree apic)
+target_link_libraries(timer_hardware PRIVATE devicetree interrupt)
 target_compile_options(timer_hardware PRIVATE -O2 -m68040 -fomit-frame-pointer
     -ffreestanding -fno-builtin -fno-common -Wall -Wextra -Werror)
 
@@ -65,7 +71,7 @@ set_property(TARGET timer.device APPEND PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_S
 target_link_options(timer.device PRIVATE -nostdlib -nostartfiles -s
     "-Wl,-T${CMAKE_CURRENT_SOURCE_DIR}/ldscript.lds"
     "-Wl,-Map,${CMAKE_CURRENT_BINARY_DIR}/timer.device.map")
-target_link_libraries(timer.device PRIVATE timer_hardware devicetree apic)
+target_link_libraries(timer.device PRIVATE timer_hardware devicetree interrupt)
 
 check_rom(timer.device timer.device)
 bin_to_header(timer.device)

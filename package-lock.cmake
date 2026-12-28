@@ -23,3 +23,9 @@ CPMDeclarePackage(apic.intc
   GITHUB_REPOSITORY AmigaPorts/apic.intc
   EXCLUDE_FROM_ALL YES
 )
+# Common 68k and native OS4 SDK
+CPMDeclarePackage(interrupt.library
+  GIT_TAG 01f5dd6d43b49ecb69cca050bb4c5c57006b1389
+  GITHUB_REPOSITORY AmigaPorts/interrupt.library
+  EXCLUDE_FROM_ALL YES
+)

@@ -85,6 +85,13 @@ static void run(uint8_t* bytes)
     CHECK(get(bytes, 0x100) == ((0x81234178u & ~0x7f4eu) | 0x2e02));
     CHECK(hpet.configured == 1 && get(bytes, 0x20) == 1);
     CHECK(configureHpetComparator(&hpet, 0, 2) == HPET_NOT_READY);
+    // A shared interrupt can belong to another comparator or a PCI device.
+    put(bytes, 0x20, 2);
+    CHECK(!hpetComparatorPending(&hpet, 0) && !hpetComparatorPending(&hpet, 1));
+    CHECK(!hpetComparatorPending(&hpet, 32) && !hpetComparatorPending(NULL, 0));
+    put(bytes, 0x20, 3);
+    CHECK(hpetComparatorPending(&hpet, 0) && get(bytes, 0x20) == 3);
+
     const uint64_t counts[] = {0, UINT64_C(0xfffffff0), UINT64_MAX - 15};
     for (unsigned i = 0; i < 3; ++i) {
         uint64_t now = counts[i], deadline = now + 32;
@@ -110,6 +117,7 @@ static void run(uint8_t* bytes)
     CHECK(!openHpet(bytes, 0x500, &hpet) && hpet.comparator_count == 32);
     CHECK(!configureHpetComparator(&hpet, 31, 31));
     CHECK(hpet.configured == 0x80000000 && get(bytes, 0x20) == 0x80000000);
+    CHECK(hpetComparatorPending(&hpet, 31));
     CHECK(!stopHpetComparator(&hpet, 31));
 }
 

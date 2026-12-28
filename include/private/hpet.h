@@ -23,8 +23,9 @@ uint64_t readHpetCount(const struct Hpet* hpet);
 uint64_t readHpetCountFromHigh(const struct Hpet* hpet, uint32_t high);
 uint32_t hpetComparatorRoutes(const struct Hpet* hpet, unsigned timer);
 
-// These operations require exclusive ownership of this comparator and its
-// interrupt source. Serialize all users with native interrupts excluded. Other
+// These operations require exclusive ownership of this comparator only.
+// The interrupt line may also serve PCI devices.
+// Serialize all users with native interrupts excluded. Other
 // comparators and the shared clock are untouched. Ownership/allocation, routing,
 // CPU acknowledgement and pending-state updates belong to interrupt.library and
 // its caller, not this register backend. Configure only a quiescent comparator;
@@ -32,6 +33,7 @@ uint32_t hpetComparatorRoutes(const struct Hpet* hpet, unsigned timer);
 // a hardware-supported I/O APIC route, never FSB delivery. The chipset can invert
 // HPET's active-high output; interrupt.library owns the controller-side polarity.
 int32_t configureHpetComparator(struct Hpet* hpet, unsigned timer, unsigned gsi);
+int hpetComparatorPending(const struct Hpet* hpet, unsigned timer);
 int32_t stopHpetComparator(const struct Hpet* hpet, unsigned timer);
 
 // Absolute deadlines must be within half the counter range of the current count.

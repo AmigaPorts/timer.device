@@ -128,6 +128,12 @@ int32_t configureHpetComparator(struct Hpet* hpet, unsigned timer, unsigned gsi)
     return 0;
 }
 
+int hpetComparatorPending(const struct Hpet* hpet, unsigned timer)
+{
+    return ready(hpet) && timer < hpet->comparator_count && (hpet->configured & (1u << timer)) &&
+        (readRegister(hpet, HPET_STATUS) & (1u << timer));
+}
+
 int32_t stopHpetComparator(const struct Hpet* hpet, unsigned timer)
 {
     if (!ready(hpet) || timer >= hpet->comparator_count || !(hpet->configured & (1u << timer))) {

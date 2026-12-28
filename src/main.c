@@ -12,7 +12,7 @@
 #define __NOLIBBASE__
 #define EXEC_BASE_NAME (*(struct ExecBase**)4UL)
 #include <proto/exec.h>
-#include <proto/apic.h>
+#include <proto/interrupt.h>
 #include <proto/devicetree.h>
 #include "devicetree_address.h"
 #include "hpet.h"
@@ -41,6 +41,7 @@ struct PcTimerBase {
     UBYTE frame_enabled;
     UBYTE resetting;
     UBYTE stopped;
+    UBYTE overdue;
 };
 
 static APTR deviceInit(ULONG seglist asm("a0"), struct ExecBase* exec_base asm("a6"));
@@ -219,6 +220,8 @@ static void schedule(struct PcTimerBase* base, uint64_t now)
         }
     }
 
+    base->overdue = FALSE;
+
     if (!pending) {
         if (stopHpetComparator(&base->hpet, base->comparator)) {
             __builtin_trap();
@@ -230,8 +233,18 @@ static void schedule(struct PcTimerBase* base, uint64_t now)
     struct Library* InterruptBase = base->interrupt_library;
     LONG result = armHpetComparator(&base->hpet, base->comparator, deadline);
 
-    if (result < 0 || (result && SetIntPending(base->irq))) {
+    if (result < 0) {
         __builtin_trap();
+    }
+
+    if (result) {
+        // The deadline passed during programming. No HPET status bit will be set.
+        static const struct TagItem tags[] = {{INTA_Pending, TRUE}, {TAG_DONE, 0}};
+        base->overdue = TRUE;
+
+        if (SetInterruptAttrsA(base->irq, tags) != 1) {
+            __builtin_trap();
+        }
     }
 }
 
@@ -239,8 +252,6 @@ static void schedule(struct PcTimerBase* base, uint64_t now)
 // absolute deadlines intact so overdue requests fire on restart.
 static BYTE setStopped(struct PcTimerBase* base, BOOL stopped, uint64_t now)
 {
-    struct Library* InterruptBase = base->interrupt_library;
-
     if (base->resetting) {
         return IOERR_ABORTED;
     }
@@ -250,18 +261,15 @@ static BYTE setStopped(struct PcTimerBase* base, BOOL stopped, uint64_t now)
     }
 
     if (stopped) {
-        if (stopHpetComparator(&base->hpet, base->comparator) ||
-            ClearIntPending(base->irq) || DisableInt(base->irq)) {
+        // Stop only this comparator. A PCI peer may still need the line.
+        if (stopHpetComparator(&base->hpet, base->comparator)) {
             schedule(base, now);
             return IOERR_ABORTED;
         }
 
+        base->overdue = FALSE;
         base->stopped = TRUE;
     } else {
-        if (EnableInt(base->irq)) {
-            return IOERR_ABORTED;
-        }
-
         base->stopped = FALSE;
         schedule(base, now);
     }
@@ -269,7 +277,7 @@ static BYTE setStopped(struct PcTimerBase* base, BOOL stopped, uint64_t now)
     return 0;
 }
 
-static void timerCallback(ULONG irq asm("d0"), struct PcTimerBase* base asm("a1"), struct ExecBase* exec_base asm("a6"))
+static ULONG timerCallback(ULONG irq asm("d0"), struct PcTimerBase* base asm("a1"), struct ExecBase* exec_base asm("a6"))
 {
     (void)exec_base;
 
@@ -279,15 +287,14 @@ static void timerCallback(ULONG irq asm("d0"), struct PcTimerBase* base asm("a1"
 
     Disable();
 
-    struct Library* InterruptBase = base->interrupt_library;
-
-    if (stopHpetComparator(&base->hpet, base->comparator) || ClearIntPending(base->irq)) {
-        __builtin_trap();
+    if (base->stopped || base->resetting ||
+        (!base->overdue && !hpetComparatorPending(&base->hpet, base->comparator))) {
+        Enable();
+        return 0;
     }
 
-    if (base->stopped || base->resetting) {
-        Enable();
-        return;
+    if (stopHpetComparator(&base->hpet, base->comparator)) {
+        __builtin_trap();
     }
 
     uint64_t now = updateTime(base);
@@ -307,6 +314,8 @@ static void timerCallback(ULONG irq asm("d0"), struct PcTimerBase* base asm("a1"
     if (frame_due) {
         dispatchFrame();
     }
+
+    return 1;
 }
 
 static ULONG frameCallback(struct PcTimerBase* base asm("a1"))
@@ -574,10 +583,16 @@ static void coldReboot(struct ExecBase* exec_base asm("a6"))
     Disable();
     base->resetting = TRUE;
     stopHpetComparator(&base->hpet, base->comparator);
-    DisableInt(base->irq);
-    CollectInterrupts();
-    ClearIntPending(base->irq);
-    RemIntServerEx(base->irq, &base->timer);
+
+    // ColdReboot may run outside task context. Avoid taking the library's
+    // server semaphore and leave any other devices on this line running.
+    ULONG servers;
+    struct TagItem get[] = {{INTA_Servers, (ULONG)&servers}, {TAG_DONE, 0}};
+
+    if (GetInterruptAttrsA(base->irq, get) == 1 && servers == 1) {
+        DisableInterrupt(base->irq);
+    }
+
     Enable();
 
     register struct ExecBase* sys asm("a6") = exec_base;
@@ -602,7 +617,7 @@ static APTR deviceInit(ULONG seglist asm("a0"), struct ExecBase* exec_base asm("
         goto done;
     }
 
-    struct Library* InterruptBase = OpenLibrary("apic.intc", 1);
+    struct Library* InterruptBase = OpenLibrary("interrupt.library", 2);
 
     if (!InterruptBase) {
         goto done;
@@ -658,7 +673,7 @@ static APTR deviceInit(ULONG seglist asm("a0"), struct ExecBase* exec_base asm("
     base->timer.is_Node.ln_Type = base->frame.is_Node.ln_Type = NT_INTERRUPT;
     base->timer.is_Node.ln_Name = base->frame.is_Node.ln_Name = (char*)device_name;
     base->timer.is_Data = base->frame.is_Data = base;
-    base->timer.is_Code = (VOID(*)())timerCallback;
+    base->timer.is_Code = (APTR)timerCallback;
     base->frame.is_Code = (APTR)frameCallback;
     base->frame.is_Node.ln_Pri = 2;
 
