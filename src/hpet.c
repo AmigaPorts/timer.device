@@ -1,35 +1,10 @@
 /* SPDX-License-Identifier: MPL-2.0 */
 // HPET 1.0a, sections 2.3 and 2.4.
-#include "hpet.h"
+#include "hpet_registers.h"
 
 #define HPET_CONFIG 0x010
 #define HPET_STATUS 0x020
 #define HPET_COUNTER 0x0f0
-#define HPET_TIMER(n) (0x100 + 0x20 * (n))
-
-static uint32_t littleLong(uint32_t value)
-{
-#if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
-    return __builtin_bswap32(value);
-#else
-    return value;
-#endif
-}
-
-static uint32_t readRegister(const struct Hpet* hpet, unsigned offset)
-{
-    uint32_t value;
-
-#ifdef __mc68000__
-    // HPET requires a full 32-bit access, including when testing a single bit.
-    // A memory BTST reads only a byte and is not a valid register transaction.
-    __asm__ volatile("move.l %1,%0" : "=d"(value) : "m"(hpet->registers[offset / 4]));
-#else
-    value = hpet->registers[offset / 4];
-#endif
-
-    return littleLong(value);
-}
 
 static void writeRegister(const struct Hpet* hpet, unsigned offset, uint32_t value)
 {

@@ -1,9 +1,10 @@
 /* SPDX-License-Identifier: MPL-2.0 */
 // Check register values in memory. The fixture does not model W1C or interrupt delivery.
 #include <stdint.h>
-#include "hpet.h"
+#include "hpet_registers.h"
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 static void check(int condition, unsigned line)
 {
@@ -26,6 +27,47 @@ static uint32_t get(const uint8_t* bytes, unsigned offset)
 {
     return bytes[offset] | ((uint32_t)bytes[offset + 1] << 8) | ((uint32_t)bytes[offset + 2] << 16) |
         ((uint32_t)bytes[offset + 3] << 24);
+}
+
+static void checkMessages(uint8_t* bytes)
+{
+    memset(bytes, 0, 0x500);
+    // R230 hardware advertises eight comparators despite three in ACPI.
+    // The configuration values below are synthetic.
+    put(bytes, 0, 0x8086a701);
+    put(bytes, 4, 10000000);
+    put(bytes, 0x10, 1);
+    put(bytes, 0x100, 0x24);   // Ordinary armed GSI.
+    put(bytes, 0x120, 0x8000); // 32-bit comparator without GSI routes.
+    put(bytes, 0x160, 0xc020);
+    put(bytes, 0x1e0, 0xc004);
+
+    struct Hpet hpet = {0};
+    struct HpetMessages messages = {0};
+    CHECK(readHpetMessages(&hpet, &messages) == HPET_INVALID_ARGUMENT);
+    CHECK(openHpet(bytes, 0x160, &hpet) == HPET_NOT_READY);
+    CHECK(!openHpet(bytes, 0x200, &hpet) && hpet.comparator_count == 8);
+    CHECK(readHpetMessages(&hpet, NULL) == HPET_INVALID_ARGUMENT);
+
+    uint8_t before[0x500];
+    memcpy(before, bytes, sizeof(before));
+    CHECK(!readHpetMessages(&hpet, &messages));
+    CHECK(messages.capable == 0x8a && messages.selected == 0x88 && messages.armed == 0x80);
+    CHECK(!memcmp(before, bytes, sizeof(before)) && !hpet.configured);
+
+    // A bad final read must not publish the first seven results.
+    put(bytes, 0x1e0, UINT32_MAX);
+    CHECK(readHpetMessages(&hpet, &messages) == HPET_NOT_READY);
+    put(bytes, 0x1e0, 0x4004);
+    CHECK(readHpetMessages(&hpet, &messages) == HPET_NOT_READY);
+    CHECK(messages.capable == 0x8a && messages.selected == 0x88 && messages.armed == 0x80);
+
+    put(bytes, 0, 0x1234bf01);
+    put(bytes, 0x1e0, 0);
+    put(bytes, 0x4e0, 0xc004);
+    CHECK(!openHpet(bytes, 0x500, &hpet));
+    CHECK(!readHpetMessages(&hpet, &messages));
+    CHECK(messages.capable == 0x8000000a && messages.selected == 0x80000008 && messages.armed == 0x80000000);
 }
 
 static void run(uint8_t* bytes)
@@ -125,6 +167,7 @@ int main(void)
 {
     uint8_t bytes[0x500] __attribute__((aligned(1024)));
     run(bytes);
+    checkMessages(bytes);
     puts("PASS: HPET register access preserves the clock, comparator isolation and full-width deadlines");
     return 0;
 }

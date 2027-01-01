@@ -70,6 +70,11 @@ target_link_libraries(timer.device PRIVATE timer_hardware devicetree interrupt)
 check_rom(timer.device timer.device)
 bin_to_header(timer.device)
 
+add_executable(hpet_messages EXCLUDE_FROM_ALL tests/hpet_messages.c src/devicetree_address.c)
+target_link_libraries(hpet_messages PRIVATE timer_hardware devicetree)
+target_compile_options(hpet_messages PRIVATE -O2 -m68040 -fomit-frame-pointer -Wall -Wextra -Werror)
+target_link_options(hpet_messages PRIVATE -m68040)
+
 add_project_info(
     "HPET timer.device for AmigaOS 3.x"
     "marlon@amigadev.com (Marlon Beijer)"
