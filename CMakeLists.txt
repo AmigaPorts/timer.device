@@ -18,9 +18,13 @@ if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
     set(CMAKE_INSTALL_PREFIX "${CMAKE_SOURCE_DIR}/install" CACHE PATH "Install path" FORCE)
 endif()
 
+add_library(timer_hardware STATIC src/hpet.c)
+target_include_directories(timer_hardware PUBLIC include/private)
+target_link_libraries(timer_hardware PRIVATE devicetree)
+target_compile_options(timer_hardware PRIVATE -O2 -ffreestanding -fno-common -Wall -Wextra -Werror)
+
 if(AMIGAOS4)
-    add_library(timer_hardware STATIC
-        src/hpet.c
+    target_sources(timer_hardware PRIVATE
         src/devicetree_address.c
         src/os4/clock.c
         src/os4/alarm.c
@@ -30,10 +34,9 @@ if(AMIGAOS4)
         src/os4/schedule.c
         src/os4/wake.c
     )
-    target_include_directories(timer_hardware PRIVATE include/private)
-    target_link_libraries(timer_hardware PRIVATE devicetree apic gcc)
-    target_compile_options(timer_hardware PRIVATE -O2 -ffreestanding -fno-common -fno-pic -msdata=none
-        -fno-unwind-tables -fno-asynchronous-unwind-tables -Wall -Wextra -Werror)
+    target_link_libraries(timer_hardware PRIVATE apic gcc)
+    target_compile_options(timer_hardware PRIVATE -fno-pic -msdata=none
+        -fno-unwind-tables -fno-asynchronous-unwind-tables)
     add_subdirectory(src/os4)
     return()
 endif()
@@ -44,20 +47,11 @@ if(NOT TARGET interrupt)
     unset(INTERRUPT_SDK_ONLY)
 endif()
 
-add_library(timer_hardware STATIC
-    src/hpet.c
-    src/hpet_interrupt.c
-)
+target_sources(timer_hardware PRIVATE src/hpet_interrupt.c)
+target_link_libraries(timer_hardware PRIVATE interrupt)
+target_compile_options(timer_hardware PRIVATE -m68040 -fomit-frame-pointer -fno-builtin)
 
-target_include_directories(timer_hardware PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include/private")
-target_link_libraries(timer_hardware PRIVATE devicetree interrupt)
-target_compile_options(timer_hardware PRIVATE -O2 -m68040 -fomit-frame-pointer
-    -ffreestanding -fno-builtin -fno-common -Wall -Wextra -Werror)
-
-add_executable(timer.device
-    src/main.c
-    src/devicetree_address.c
-)
+add_executable(timer.device src/main.c src/devicetree_address.c)
 
 target_compile_definitions(timer.device PRIVATE
     VERSION_STRING="${VERSTRING}"
